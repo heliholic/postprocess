@@ -106,7 +106,7 @@
  */
 /* RFX: 0 selects the periodic tick. Tickless requires chcore_timer.h, part of
    the HAL this firmware does not take. The tick is SysTick, driven by
-   core/rtos/. */
+   core/modules/rtos/. */
 #if !defined(CH_CFG_ST_TIMEDELTA)
 #define CH_CFG_ST_TIMEDELTA                 0
 #endif

@@ -5,5 +5,6 @@
 
 add_subdirectory(board)
 add_subdirectory(common)
+add_subdirectory(modules)
 add_subdirectory(platform)
 add_subdirectory(syscalls)

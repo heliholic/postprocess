@@ -21,10 +21,11 @@
 
 #include "core/common/core.h"
 #include "core/board/board.h"
+#include "core/common/rtos.h"
 
 int main()
 {
     boardInit();
-
-    FOREVER;
+    rtosStart();
+    rtosPark();
 }
