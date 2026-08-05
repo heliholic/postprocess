@@ -112,6 +112,19 @@ uint32_t sysClockHz(void)
 }
 
 /*
+ * SysTick, off SYSCLK. Priority is set before the interrupt is enabled: the
+ * one given is the only one it is ever live at.
+ */
+void sysTickStart(uint32_t hz, uint32_t priority)
+{
+    NVIC_SetPriority(SysTick_IRQn, priority);
+
+    SysTick->LOAD = (sysClockHz() / hz) - 1U;
+    SysTick->VAL = 0U;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
+}
+
+/*
  * Configure HSE, the PLL, the bus prescalers and the matching flash timing.
  *
  * The first thing the reset path calls, and the only one it calls before the
