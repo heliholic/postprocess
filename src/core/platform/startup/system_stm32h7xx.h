@@ -58,3 +58,9 @@ void SystemInit(void);
  * part's system_<part>.c programmed.
  */
 uint32_t sysClockHz(void);
+
+/*
+ * Starts SysTick at hz off sys_ck, at the given NVIC priority. Priority is
+ * set before the interrupt is enabled, so it is never live at anything else.
+ */
+void sysTickStart(uint32_t hz, uint32_t priority);
