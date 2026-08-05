@@ -1,0 +1,3 @@
+# Core modules that sit above platform/. Each module gets a subdirectory.
+
+add_subdirectory(version)
