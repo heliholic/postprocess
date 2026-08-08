@@ -5,6 +5,7 @@
 
 add_subdirectory(board)
 add_subdirectory(common)
+add_subdirectory(console)
 add_subdirectory(platform)
 add_subdirectory(rtos)
 add_subdirectory(syscalls)

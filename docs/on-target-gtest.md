@@ -106,6 +106,67 @@ devebox-test`; there is no `ctest` integration yet (see Open).
   it set). Keeps "host test" and "on-target test" conceptually and
   mechanically separate rather than overloading one option's existing
   meaning.
+- **The SWO console (`core/console/`) only self-configures ITM; TPIU is the
+  host debug tooling's job, on every board, not firmware's — see
+  `src/core/console/console_swo.c`'s file comment for the full account.**
+  In short: firmware runs `_write()` through `consoleWrite()`, which pushes
+  bytes into ITM's stimulus port 0 (`ITM->PORT[0]`) — real, CPU-writable,
+  ARMv7-M-standard ground. TPIU (protocol/baud, i.e. what actually gets a
+  byte out the physical pin) is deliberately left to whatever debug session
+  is driving the board, the same way an interactive Cortex-Debug session
+  already relies on OpenOCD's own `target/stm32h7x.cfg` to do it. This
+  isn't a shortcut: on STM32H743 (RM0433), which sits behind an SWO Trace
+  Funnel, it's the *only* thing that works. The CPU's own bus doesn't reach
+  the per-core TPIU at the standard `TPIU_BASE` (`0xE0040000`) at all — every
+  register there, including the fixed, nonzero-by-definition `DEVID`
+  identity register, reads back `0` from the CPU, while the same offset
+  read through the external debug port's APB-D access port (AP2) returns a
+  real, populated block. The funnel and the real SWO output *are*
+  CPU-visible, at ST addresses no CMSIS header names (`DBGMCU_CR` at
+  `0x5C001004`, the funnel's own control register at `0x5C004000`) — but a
+  debug-port write to those addresses over SWD sticks (read back correctly
+  through AP2) while the identical write issued as a genuine CPU store
+  instruction HardFaults. A debug probe's memory access and the CPU's own
+  bus are evidently not the same path for this address range on this part,
+  confirmed by testing both, not assumed from either alone.
+- **DEVEBOX's `openocd.cfg` uses the native ST-Link driver
+  (`interface/stlink-dap.cfg`, `transport select dapdirect_swd`), not the
+  legacy `hla_swd` every other target still uses.** `hla_swd` never creates
+  a DAP, so `target/stm32h7x.cfg`'s own guard
+  (`if {![using_hla]} { swo create ...; tpiu create ...}`) skips creating
+  the `tpiu`/`swo` trace-capture objects entirely — with `hla_swd` there is
+  no `tpiu`/`swo` command to arm SWO capture with, full stop, regardless of
+  anything else in this section. Only DEVEBOX needed the change since it's
+  the only target with on-target tests today; every other target still
+  works fine either way for plain flash/debug.
+- **The verified, working capture sequence, armed before `resume`** (a GDB
+  session gets the same effect via `monitor` for each `stm32h7x.*` line):
+  ```
+  stm32h7x.ap2 mww 0xE00E3FB0 0xC5ACCE55        # unlock SWO's CoreSight LAR
+  stm32h7x.ap2 mww 0xE00E4FB0 0xC5ACCE55        # unlock SWTF's CoreSight LAR
+  stm32h7x.ap2 mww 0xE00E4000 0x00000303        # enable the funnel's slave ports
+  stm32h7x.swo configure -protocol uart -formatter 0 \
+      -traceclk 64000000 -pin-freq 2000000 -output <file>
+  stm32h7x.swo enable
+  ```
+  `-traceclk 64000000`, not `sysClockHz()`'s `480000000`: `test/target/main.cpp`
+  runs before `boardInit()`/`rtosStart()` (see Open), and `boardInit()` is
+  where the PLL switch-over actually happens — confirmed by reading
+  `RCC->CR`/`RCC->CFGR` back after a run (`PLL1ON` never set, `SWS` still
+  reads HSI). The image genuinely runs at the 64 MHz HSI default the whole
+  time, by omission rather than by design, but omission the rest of this
+  section depends on, so documented as fact rather than left to bit-rot the
+  next time someone "fixes" it. `RFX_SWO_HZ` (2 MHz) is unaffected — that's
+  the wire's own baud, unrelated to the core clock.
+- **The first bytes written after `stm32h7x.swo enable` may be lost.**
+  ARM's SWO/ITM wire protocol periodically needs a sync sequence to
+  establish byte alignment; a single small burst sent immediately after
+  enabling trace can be dropped while the receiver is still acquiring sync
+  (confirmed: a single 6-byte `consoleWrite("HELLO\n", 6)` was lost this
+  way in testing, while GoogleTest's own, longer stream of later output
+  came through cleanly in the same run). Not fixable in firmware — it's how
+  the protocol works — and not a practical problem once real test output
+  starts flowing, only for a single isolated smoke-test write.
 
 ## Verification
 
@@ -137,12 +198,6 @@ under 3%, heap region 44% used, no HardFault.
 
 Mapped, not built. Each depends on the one before it working first.
 
-- **Headless SWO console.** Firmware self-configures TPI/ITM registers in C
-  (mirroring [debug/swo/cortex-m7.init](../src/debug/swo/cortex-m7.init)'s
-  register writes, which today only run from a debugger's `preLaunchCommands`
-  and so don't help a headless run) and routes `_write()` there. Writes must
-  be bounded-retry-then-drop: SWO is lossy/best-effort, and a write must never
-  spin forever waiting for a listener that isn't attached.
 - **Completion/exit-code signal via ARM semihosting `SYS_EXIT`**, not a
   bespoke ITM protocol. OpenOCD services semihosting without a GDB session
   attached, and it's a one-shot event at the very end of a run — unlike the
@@ -162,10 +217,11 @@ Mapped, not built. Each depends on the one before it working first.
   from this repo's bash-script convention — the job is concurrent
   process/stream handling, a poor fit for bash). Flashes nothing; drives
   `reset halt` + `load` + `set $pc` the same way the manual verification above
-  does, arms SWO capture *before* resuming the core (anything emitted before
-  capture is armed is dropped, not buffered, per the bounded-retry write
-  above), streams output live, watches for the semihosting exit, and
-  translates it to a process exit code.
+  does, arms SWO capture *before* resuming the core with the sequence in
+  Decided above (anything emitted before capture is armed is dropped, not
+  buffered, per `consoleWrite()`'s own bounded-retry-then-drop), streams
+  output live, watches for the semihosting exit, and translates it to a
+  process exit code.
 - **RTOS-dependent tests.** The current image runs before `chSysInit()`,
   matching today's host tests exactly — no threading, no scheduler decisions
   compounding whatever risk is still open elsewhere. A second on-target entry
@@ -179,3 +235,22 @@ Mapped, not built. Each depends on the one before it working first.
   run on generic hosted runners regardless — it needs the board and probe
   physically attached. A self-hosted runner is a separate infrastructure
   decision.
+- **Whether [`debug/swo/cortex-m7.init`](../src/debug/swo/cortex-m7.init)'s
+  `$TPI_BASE` writes are needed at all, on either chip.** Not part of this
+  document's own build chain — it's the *interactive* Cortex-Debug path,
+  `preLaunchCommands` in `launch.json` — but the same SWO ground, and the
+  question fell out of finding the console's chip-specific TPIU story above.
+  Cortex-Debug's own built-in SWO handling (`swoConfig` + `servertype:
+  openocd`) may already issue equivalent `monitor tpiu config`-style commands
+  on its own, independently of whatever `preLaunchCommands` also runs — in
+  which case this script is redundant everywhere, not just on STM32H743.
+  What's actually confirmed: on STM32H743, `$TPI_BASE`'s writes are inert —
+  `set *addr = value` against a halted target goes through the debug port's
+  AP0, the exact path this session found dead at that address (DEVID reads
+  back `0` via AP0, a real value only via AP2 — see the SWO console entry
+  above). Not established either way on STM32F722: `TPI_BASE` is real
+  hardware there, so the writes land somewhere, but that alone doesn't prove
+  Cortex-Debug's own handling isn't already doing the same configuration
+  independently, making the script redundant rather than necessary. Settling
+  it needs an F722 board: don't source the script for one launch and see
+  whether SWO still works through Cortex-Debug's built-in handling alone.

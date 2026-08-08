@@ -195,4 +195,9 @@ add_compile_definitions(
     # image. The U suffix keeps the divisions in SystemCoreClockUpdate()
     # unsigned, matching ST's own default.
     HSE_VALUE=${RFX_HSE_HZ}U
+
+    # core/console/'s prescaler divides sysClockHz() by this. Every board
+    # sets it (checked nowhere, unlike RFX_HSE_HZ, since an empty value
+    # fails at compile time as an obvious "U" with nothing before it).
+    RFX_SWO_HZ=${RFX_SWO_HZ}U
 )
