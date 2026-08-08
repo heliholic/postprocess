@@ -51,8 +51,8 @@ int _isatty(int fd);
 int _kill(int pid, int sig);
 off_t _lseek(int fd, off_t offset, int whence);
 ssize_t _read(int fd, void *buf, size_t count);
-void *_sbrk(ptrdiff_t increment);
-ssize_t _write(int fd, const void *buf, size_t count);
+void *_sbrk(ptrdiff_t increment) __attribute__((weak));
+ssize_t _write(int fd, const void *buf, size_t count) __attribute__((weak));
 
 _Noreturn void _exit(int status);
 
@@ -103,14 +103,23 @@ ssize_t _read(int fd, void *buf, size_t count)
     return -1;
 }
 
-/* There is no heap. Nothing allocates after init, so the break never moves. */
+/*
+ * There is no heap. Nothing allocates after init, so the break never moves.
+ *
+ * Weak: an on-target test image needs a real one (GoogleTest allocates
+ * internally) and defines its own, which the linker prefers over this stub.
+ */
 void *_sbrk(ptrdiff_t increment)
 {
     UNUSED(increment);
     return (void *)-1;
 }
 
-/* TODO: route to the debug console once one exists. */
+/*
+ * TODO: route to the debug console once one exists.
+ *
+ * Weak for the same reason as _sbrk() above.
+ */
 ssize_t _write(int fd, const void *buf, size_t count)
 {
     UNUSED(fd);
