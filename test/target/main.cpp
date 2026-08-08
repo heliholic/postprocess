@@ -20,16 +20,21 @@
  */
 
 /*
- * Phase 0 spike: does GoogleTest boot and run on target at all. No
- * boardInit()/rtosStart() — this runs before chSysInit(), matching today's
- * host tests, and no console or exit-signal channel exists yet. `result` is
+ * No boardInit()/rtosStart() — this runs before chSysInit(), matching
+ * today's host tests. GoogleTest's own reporting is visible over SWO (see
+ * core/console/); there is no exit-signal channel yet, so `result` is still
  * inspected by hand over GDB once halted in the loop below.
  */
 
 #include <gtest/gtest.h>
 
+#include "core/console/console.h"
+
 int main()
 {
+    consoleInit();
+    consoleWrite("HELLO\n", 6);
+
     /* volatile: -Og would otherwise discard this the moment nothing reads it
      * back, and nothing does yet — it exists to be read by hand over GDB. */
     [[maybe_unused]] volatile int result = RUN_ALL_TESTS();
