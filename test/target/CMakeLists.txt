@@ -1,9 +1,12 @@
-# On-target test image. Phase 0 spike: proves GoogleTest boots and runs on
-# target at all, before any console or exit-signal infrastructure exists.
+# On-target test image. Started as a Phase 0 spike proving GoogleTest boots
+# and runs on target at all; now also carries its own SWO console (see
+# core/console/) so that output is visible headless. Still no exit-signal
+# channel — see docs/on-target-gtest.md.
 
 rfx_add_target_tests(rfx_target_tests
     SOURCES
         _sbrk.c
+        console_write.c
         main.cpp
         spike_test.cpp
         wide_stdio_stubs.c
