@@ -32,7 +32,7 @@
 
 int main()
 {
-    consoleInit();
+    /* ITM is programmed by SystemInit() under RFX_DEBUG (arm-debug). */
     consoleWrite("HELLO\n", 6);
 
     /* volatile: -Og would otherwise discard this the moment nothing reads it

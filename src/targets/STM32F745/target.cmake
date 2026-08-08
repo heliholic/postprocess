@@ -34,5 +34,5 @@ set(RFX_TARGET_SOURCES
 )
 
 set(RFX_TARGET_DEFINES
-    # Board-specific defines go here; part-wide ones come from the MCU.
+    ITM_DEBUG_ENABLED=1
 )

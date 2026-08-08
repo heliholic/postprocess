@@ -106,17 +106,19 @@ devebox-test`; there is no `ctest` integration yet (see Open).
   it set). Keeps "host test" and "on-target test" conceptually and
   mechanically separate rather than overloading one option's existing
   meaning.
-- **The SWO console (`core/console/`) only self-configures ITM; TPIU is the
-  host debug tooling's job, on every board, not firmware's — see
-  `src/core/console/console_swo.c`'s file comment for the full account.**
-  In short: firmware runs `_write()` through `consoleWrite()`, which pushes
-  bytes into ITM's stimulus port 0 (`ITM->PORT[0]`) — real, CPU-writable,
-  ARMv7-M-standard ground. TPIU (protocol/baud, i.e. what actually gets a
-  byte out the physical pin) is deliberately left to whatever debug session
-  is driving the board, the same way an interactive Cortex-Debug session
-  already relies on OpenOCD's own `target/stm32h7x.cfg` to do it. This
-  isn't a shortcut: on STM32H743 (RM0433), which sits behind an SWO Trace
-  Funnel, it's the *only* thing that works. The CPU's own bus doesn't reach
+- **ITM is programmed by `SystemInit()` when `ITM_DEBUG_ENABLED` is set
+  (board define in `target.cmake`); the SWO console (`core/console/`) is
+  write-only. TPIU is the host debug tooling's job, on every board, not
+  firmware's — see `src/core/console/console_swo.c`'s file comment for the
+  full account.** In short: firmware runs `_write()` through
+  `consoleWrite()`, which pushes bytes into ITM's stimulus port 0
+  (`ITM->PORT[0]`) — real, CPU-writable, ARMv7-M-standard ground. TPIU
+  (protocol/baud, i.e. what actually gets a byte out the physical pin) is
+  deliberately left to whatever debug session is driving the board, the
+  same way an interactive Cortex-Debug session already relies on OpenOCD's
+  own `target/stm32h7x.cfg` to do it. This isn't a shortcut: on STM32H743
+  (RM0433), which sits behind an SWO Trace Funnel, it's the *only* thing
+  that works. The CPU's own bus doesn't reach
   the per-core TPIU at the standard `TPIU_BASE` (`0xE0040000`) at all — every
   register there, including the fixed, nonzero-by-definition `DEVID`
   identity register, reads back `0` from the CPU, while the same offset

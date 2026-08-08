@@ -11,6 +11,7 @@ option(RFX_BUILD_TARGET_TESTS "Build on-target unit tests" OFF)
 option(RFX_WERROR "Treat compiler warnings as errors" OFF)
 option(RFX_LTO "Enable link-time optimization for firmware builds" ON)
 option(RFX_ASSERTS "Enable runtime assertions" ON)
+option(RFX_DEBUG "Enable RFX debug features" OFF)
 option(RFX_LAYER_CHECK "Fail the build on a layer dependency violation" ON)
 
 # RFX_MCU is derived, never chosen: the board declares the part it carries.

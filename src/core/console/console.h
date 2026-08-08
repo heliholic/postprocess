@@ -23,10 +23,11 @@
 
 #include <stddef.h>
 
-/// SWO console: ITM stimulus port 0, programmed by firmware itself rather
-/// than left to a debugger's launch script, so output also works headless —
-/// with no VSCode/Cortex-Debug session attached, only something capturing
-/// the SWO wire.
+/// SWO console write path: ITM stimulus port 0.
+///
+/// ITM is programmed by SystemInit() when ITM_DEBUG_ENABLED is set, so output
+/// also works headless — with no VSCode/Cortex-Debug session attached, only
+/// something capturing the SWO wire. TPIU stays with the host debugger.
 ///
 /// Always compiled into a board build, but not called from any firmware
 /// main() yet: today's only caller is test/target/main.cpp. Whether shipped
@@ -39,13 +40,11 @@
 extern "C" {
 #endif
 
-/// Program TPIU/ITM for SWO trace on stimulus port 0. Idempotent.
-void consoleInit(void);
-
 /// Write count bytes to the console. Never blocks: SWO is a lossy,
 /// best-effort link, and a byte that cannot be written within a bounded
 /// number of tries — no probe attached, or nothing capturing SWO, so the
-/// ITM FIFO never drains — is dropped rather than waited for.
+/// ITM FIFO never drains — is dropped rather than waited for. No-ops when
+/// ITM is not enabled (builds without ITM_DEBUG_ENABLED).
 void consoleWrite(const void *buf, size_t count);
 
 #ifdef __cplusplus

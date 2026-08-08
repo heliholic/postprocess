@@ -373,6 +373,21 @@ static void mpuInit(void)
     ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk);
 }
 
+#if ITM_DEBUG_ENABLED
+/*
+ * Stimulus port 0 for SWO. TPIU stays with the debug session — on some parts
+ * the CPU bus cannot program it safely.
+ */
+static void itmInit(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    ITM->LAR = 0xC5ACCE55U;
+    ITM->TCR = 0x0001000DU;
+    ITM->TPR = 0xFU;
+    ITM->TER = 1U << 0;
+}
+#endif
+
 /*
  * The rest of bring-up, called from the reset path once RAM is up and before
  * the static constructors run.
@@ -387,6 +402,10 @@ void SystemInit(void)
      * boot mapping aliases at zero. Behind a bootloader these differ.
      */
     SCB->VTOR = (uint32_t)(uintptr_t)g_pfnVectors;
+
+#if ITM_DEBUG_ENABLED
+    itmInit();
+#endif
 
     persistentInit();
     mpuInit();

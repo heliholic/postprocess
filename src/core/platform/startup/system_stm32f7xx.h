@@ -44,9 +44,10 @@
  *   systemPreInit()  the clock tree and the flash timing that goes with it.
  *                    Runs before .data is copied and .bss zeroed, so nothing
  *                    it reaches may touch static storage.
- *   SystemInit()     the FPU, VTOR, the MPU regions and the caches. Runs after
- *                    the sections, because the MPU makes ITCM read-only, and
- *                    before the static constructors.
+ *   SystemInit()     the FPU, VTOR, ITM when ITM_DEBUG_ENABLED is set, the
+ *                    MPU regions and the caches. Runs after the sections,
+ *                    because the MPU makes ITCM read-only, and before the
+ *                    static constructors.
  */
 void systemPreInit(void);
 void SystemInit(void);
