@@ -27,6 +27,16 @@
       "cacheVariables": {
         "RFX_TARGET": "DEVEBOX"
       }
+    },
+    {
+      "name": "devebox-test",
+      "displayName": "DEVEBOX (on-target tests)",
+      "inherits": "arm-debug",
+      "cacheVariables": {
+        "RFX_TARGET": "DEVEBOX",
+        "RFX_BUILD_TARGET_TESTS": "ON"
+      },
+      "description": "GoogleTest, loaded straight into RAM and run under a debugger. Never flashed."
     }
   ],
   "buildPresets": [
@@ -41,6 +51,10 @@
     {
       "name": "devebox-release",
       "configurePreset": "devebox-release"
+    },
+    {
+      "name": "devebox-test",
+      "configurePreset": "devebox-test"
     }
   ]
 }
