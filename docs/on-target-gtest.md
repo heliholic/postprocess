@@ -108,9 +108,8 @@ devebox-test`; there is no `ctest` integration yet (see Open).
   meaning.
 - **ITM is programmed by `SystemInit()` when `ITM_DEBUG_ENABLED` is set
   (board define in `target.cmake`); the SWO console (`core/console/`) is
-  write-only. TPIU is the host debug tooling's job, on every board, not
-  firmware's — see `src/core/console/console_swo.c`'s file comment for the
-  full account.** In short: firmware runs `_write()` through
+  write-only via the ITM driver. TPIU is the host debug tooling's job, on
+  every board, not firmware's.** In short: firmware runs `_write()` through
   `consoleWrite()`, which pushes bytes into ITM's stimulus port 0
   (`ITM->PORT[0]`) — real, CPU-writable, ARMv7-M-standard ground. TPIU
   (protocol/baud, i.e. what actually gets a byte out the physical pin) is

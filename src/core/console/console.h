@@ -21,31 +21,26 @@
 
 #pragma once
 
-#include <stddef.h>
+#include "core/common/core.h"
+#include "core/drivers/itm/itm.h"
 
-/// SWO console write path: ITM stimulus port 0.
-///
-/// ITM is programmed by SystemInit() when ITM_DEBUG_ENABLED is set, so output
-/// also works headless — with no VSCode/Cortex-Debug session attached, only
-/// something capturing the SWO wire. TPIU stays with the host debugger.
-///
-/// Always compiled into a board build, but not called from any firmware
-/// main() yet: today's only caller is test/target/main.cpp. Whether shipped
-/// firmware should also run a console is a separate decision this does not
-/// make.
-///
-/// C linkage at file scope, so callers may be either language.
+#ifndef CONSOLE_ITM_PORT
+#define CONSOLE_ITM_PORT 0U
+#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/// Write count bytes to the console. Never blocks: SWO is a lossy,
-/// best-effort link, and a byte that cannot be written within a bounded
-/// number of tries — no probe attached, or nothing capturing SWO, so the
-/// ITM FIFO never drains — is dropped rather than waited for. No-ops when
-/// ITM is not enabled (builds without ITM_DEBUG_ENABLED).
-void consoleWrite(const void *buf, size_t count);
+static inline void consoleWrite(const void *buf, size_t count)
+{
+#if ITM_DEBUG_ENABLED
+    __ITM_Send(CONSOLE_ITM_PORT, (const u8 *)buf, count);
+#else
+    UNUSED(buf);
+    UNUSED(count);
+#endif
+}
 
 #ifdef __cplusplus
 }

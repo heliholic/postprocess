@@ -50,11 +50,19 @@
 # define ITM_SendU16(port,data)          __ITM_SendU16((port),(data))
 # define ITM_SendU32(port,data)          __ITM_SendU32((port),(data))
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void __ITM_Send(const size_t port, const u8 * data, size_t len);
 
 uint8_t  __ITM_SendU8(const size_t port, const uint8_t data);
 uint16_t __ITM_SendU16(const size_t port, const uint16_t data);
 uint32_t __ITM_SendU32(const size_t port, const uint32_t data);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* FAST_ITM_SEND_ENABLED */
 
