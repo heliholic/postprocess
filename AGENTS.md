@@ -15,7 +15,7 @@ Fixed-capacity containers, ownership fixed at construction.
 ```
 src/
   core/       "Operating system" layer: scheduling, time, memory, sync, hardware
-    modules/  Core modules that sit above platform/ (rtos)
+    modules/  Core modules that sit above platform/ (itm, rtos)
     platform/ Per-MCU: startup code, linker scripts
   helios/     The helicopter firmware, and main()
   targets/    Per-board definitions
