@@ -393,6 +393,25 @@ static void mpuInit(void)
 }
 
 /*
+ * Unlocks and enables the ITM block for SWO, but selects no stimulus port:
+ * ITM->TER is left at reset (all ports disabled), for the debugger to write
+ * itself when it opens a trace session. ITM_SendBuf() and friends check TER
+ * before writing, so a port this leaves disabled just drops output until a
+ * debugger enables it, rather than blocking. TPIU stays with the debug
+ * session — on some parts the CPU bus cannot program it safely. A no-op
+ * unless ENABLE_ITM_DEBUG.
+ */
+static void itmInit(void)
+{
+#if ENABLE_ITM_DEBUG
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    ITM->LAR = 0xC5ACCE55U;
+    ITM->TCR = 0x0001000DU;
+    ITM->TPR = 0xFU;
+#endif
+}
+
+/*
  * The rest of bring-up, called from the reset path once RAM is up and before
  * the static constructors run.
  */
@@ -406,6 +425,8 @@ void SystemInit(void)
      * boot mapping aliases at zero. Behind a bootloader these differ.
      */
     SCB->VTOR = (uint32_t)(uintptr_t)g_pfnVectors;
+
+    itmInit();
 
     persistentInit();
     mpuInit();
