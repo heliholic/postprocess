@@ -197,8 +197,9 @@ it, prints the report and reports pass/fail like any host test.
   0.12.0 (STMicroelectronics fork) — `semihostExit(7)` gives `openocd` exit
   code 7.
 - **`cmake/target-test.cmake`, run with `cmake -P`, drives the run** — the
-  same script-mode pattern as `cmake/flash.cmake`, and no GDB. OpenOCD alone
-  can reset, load, arm semihosting, set the PC and resume. The script exists
+  same script-mode pattern as `cmake/flash-dfu.cmake`, and no GDB. OpenOCD
+  alone can reset, load, arm semihosting, set the PC and resume. The script
+  exists
   for the two things a bare `add_test()` cannot do: read the entry point out
   of the ELF header (see below), and tell a failing suite apart from a run
   that never happened — a suite with one failing test and an OpenOCD that
