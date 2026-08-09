@@ -76,9 +76,9 @@ add_library(rfx_helios INTERFACE)
 add_library(rfx::helios ALIAS rfx_helios)
 target_link_libraries(rfx_helios INTERFACE rfx::core)
 
-# main() stays out of rfx::helios so the test binary can link the code under
-# test without colliding with GoogleTest's own main(). The source lives in
-# helios/ and attaches itself to this target from there.
+# main() stays out of rfx::helios so the test binaries can link the code under
+# test and supply a main() of their own. The source lives in helios/ and
+# attaches itself to this target from there.
 add_library(rfx_main INTERFACE)
 add_library(rfx::main ALIAS rfx_main)
 target_link_libraries(rfx_main INTERFACE rfx::helios)
