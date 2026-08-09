@@ -142,8 +142,11 @@ devebox-test`; there is no `ctest` integration yet (see Open).
   anything else in this section. Only DEVEBOX needed the change since it's
   the only target with on-target tests today; every other target still
   works fine either way for plain flash/debug.
-- **The verified, working capture sequence, armed before `resume`** (a GDB
-  session gets the same effect via `monitor` for each `stm32h7x.*` line):
+- **The capture sequence, armed before `resume`** (a GDB session gets the same
+  effect via `monitor` for each `stm32h7x.*` line). This no longer captures
+  anything on DEVEBOX; the ITM stalls before the fabric, and the state of that
+  is [swo-trace.md](swo-trace.md), which also holds the component addresses
+  behind these lines:
   ```
   stm32h7x.ap2 mww 0xE00E3FB0 0xC5ACCE55        # unlock SWO's CoreSight LAR
   stm32h7x.ap2 mww 0xE00E4FB0 0xC5ACCE55        # unlock SWTF's CoreSight LAR
