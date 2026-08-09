@@ -28,7 +28,8 @@
       "inherits": "arm",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "RFX_LTO": "OFF"
+        "RFX_LTO": "OFF",
+        "RFX_DEBUG": "ON"
       },
       "description": "Unoptimised, with on-target debugging support."
     },
