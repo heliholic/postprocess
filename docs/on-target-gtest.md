@@ -143,36 +143,30 @@ devebox-test`; there is no `ctest` integration yet (see Open).
   the only target with on-target tests today; every other target still
   works fine either way for plain flash/debug.
 - **The capture sequence, armed before `resume`** (a GDB session gets the same
-  effect via `monitor` for each `stm32h7x.*` line). This no longer captures
-  anything on DEVEBOX; the ITM stalls before the fabric, and the state of that
-  is [swo-trace.md](swo-trace.md), which also holds the component addresses
-  behind these lines:
+  effect via `monitor` for each `stm32h7x.*` line). The component addresses
+  behind these lines, and the trace clock they depend on, are in
+  [swo-trace.md](swo-trace.md):
   ```
   stm32h7x.ap2 mww 0xE00E3FB0 0xC5ACCE55        # unlock SWO's CoreSight LAR
   stm32h7x.ap2 mww 0xE00E4FB0 0xC5ACCE55        # unlock SWTF's CoreSight LAR
   stm32h7x.ap2 mww 0xE00E4000 0x00000303        # enable the funnel's slave ports
   stm32h7x.swo configure -protocol uart -formatter 0 \
-      -traceclk 64000000 -pin-freq 2000000 -output <file>
+      -traceclk 480000000 -pin-freq 2000000 -output <file>
   stm32h7x.swo enable
   ```
-  `-traceclk 64000000`, not `sysClockHz()`'s `480000000`: `test/target/main.cpp`
-  runs before `boardInit()`/`rtosStart()` (see Open), and `boardInit()` is
-  where the PLL switch-over actually happens — confirmed by reading
-  `RCC->CR`/`RCC->CFGR` back after a run (`PLL1ON` never set, `SWS` still
-  reads HSI). The image genuinely runs at the 64 MHz HSI default the whole
-  time, by omission rather than by design, but omission the rest of this
-  section depends on, so documented as fact rather than left to bit-rot the
-  next time someone "fixes" it. `RFX_SWO_HZ` (2 MHz) is unaffected — that's
-  the wire's own baud, unrelated to the core clock.
-- **The first bytes written after `stm32h7x.swo enable` may be lost.**
-  ARM's SWO/ITM wire protocol periodically needs a sync sequence to
-  establish byte alignment; a single small burst sent immediately after
-  enabling trace can be dropped while the receiver is still acquiring sync
-  (confirmed: a single 6-byte `consoleWrite("HELLO\n", 6)` was lost this
-  way in testing, while GoogleTest's own, longer stream of later output
-  came through cleanly in the same run). Not fixable in firmware — it's how
-  the protocol works — and not a practical problem once real test output
-  starts flowing, only for a single isolated smoke-test write.
+  `-traceclk 480000000`, matching `sysClockHz()`: the reset path brings the
+  clock tree up in `systemPreInit()`, long before `main()`, so the image runs
+  at 480 MHz from PLL1 whether or not it ever reaches `boardInit()`. Confirmed
+  by reading `RCC->CR` and `RCC->CFGR` back during a run — `PLL1ON` and
+  `PLL1RDY` set, `SWS` reads PLL1. `RFX_SWO_HZ` (2 MHz) is unrelated; that is
+  the wire's own baud, and it is what `-pin-freq` carries.
+- **The trace clock is `pll1_r`, and the firmware must enable it.** See
+  [swo-trace.md](swo-trace.md): with `DIVR1EN` clear the CoreSight fabric has
+  no clock and nothing reaches SWO, which is not recoverable from the debug
+  host.
+- **Output survives from the first byte.** `consoleWrite("HELLO\n", 6)`, a
+  single 6-byte burst issued before GoogleTest produces anything, arrives
+  intact.
 
 ## Verification
 
@@ -199,6 +193,18 @@ print result
 `result == 0` is confirmed on DEVEBOX (STM32H743, ST-Link V3) as of the
 initial spike: one `TEST(Spike, Trivial)`, `FLASH`-alias 84% used, `BULK`
 under 3%, heap region 44% used, no HardFault.
+
+The run is also confirmed end to end over SWO, the whole GoogleTest report
+arriving on the wire rather than being read out of a variable — the recipe in
+[swo-trace.md](swo-trace.md), against `stm32h7x.swo` rather than GDB. Two
+defects the streamed output makes visible, neither of them SWO's:
+
+- **Every reported duration is negative** (`-7298867666786 ms`). `_gettimeofday`
+  is unimplemented in this image and the link warns as much; GoogleTest reads
+  it for its own timings.
+- **`testing::InitGoogleTest()` is never called.** `test/target/main.cpp` goes
+  straight to `RUN_ALL_TESTS()`, and GoogleTest prints its own notice saying
+  the omission will eventually be enforced.
 
 ## Open
 

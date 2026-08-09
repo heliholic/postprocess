@@ -49,8 +49,9 @@
  *
  *                  ┌─ /P ─ sys_ck 480 ─┬─ /1 ── CPU              480
  *   HSE ─ /M ─ xN ─┤                   └─ /2 ── HCLK, AXI        240
- *                  │                            └─ /2 ── PCLK1..4 120
- *                  └─ /Q ─ pll1_q 120 ───────── kernel clock option
+ *                  ├                            └─ /2 ── PCLK1..4 120
+ *                  ├─ /Q ─ pll1_q 120 ───────── kernel clock option
+ *                  └─ /R ─ pll1_r 480 ───────── CoreSight trace clock
  *
  *   HSI48 ─────────────────────────────────────── USB             48
  *
@@ -71,6 +72,7 @@
 #define RFX_PCLK4_HZ  120000000U
 #define RFX_TIMCLK_HZ 240000000U
 #define RFX_PLL1Q_HZ  120000000U
+#define RFX_PLL1R_HZ  480000000U
 #define RFX_USBCLK_HZ 48000000U
 
 /*
@@ -110,6 +112,7 @@ _Static_assert(PLL1_VCO_HZ >= 192000000U && PLL1_VCO_HZ <= 960000000U,
                "PLL1 VCO outside the range rev V allows");
 _Static_assert(PLL1_VCO_HZ / PLL1_P == RFX_SYSCLK_HZ, "PLL1 does not produce sys_ck");
 _Static_assert(PLL1_VCO_HZ / PLL1_Q == RFX_PLL1Q_HZ, "PLL1 does not produce pll1_q");
+_Static_assert(PLL1_VCO_HZ / PLL1_R == RFX_PLL1R_HZ, "PLL1 does not produce pll1_r");
 
 /*
  * Rev V, as read from the top half of DBGMCU->IDCODE. Revision IDs do not sort
@@ -241,11 +244,14 @@ void systemPreInit(void)
     RCC->PLLCKSELR = (PLL1_M << RCC_PLLCKSELR_DIVM1_Pos) | RCC_PLLCKSELR_PLLSRC_HSE;
 
     /*
-     * Integer mode, wide VCO range, P and Q enabled. R stays disabled, but
-     * its divider is written anyway since all four share one register.
+     * Integer mode, wide VCO range, P, Q and R enabled. pll1_r is the trace
+     * clock once sys_ck runs from pll1_p: with it gated the CoreSight trace
+     * fabric has no clock, and the ITM stalls with a full stimulus FIFO
+     * instead of reaching SWO. It must be enabled here rather than by the
+     * debug host, because the DIVxEN bits are ignored once PLL1 is on.
      */
     RCC->PLLCFGR = (PLL1_RGE << RCC_PLLCFGR_PLL1RGE_Pos) | RCC_PLLCFGR_DIVP1EN |
-                   RCC_PLLCFGR_DIVQ1EN;
+                   RCC_PLLCFGR_DIVQ1EN | RCC_PLLCFGR_DIVR1EN;
     RCC->PLL1DIVR = ((PLL1_N - 1U) << RCC_PLL1DIVR_N1_Pos) |
                     ((PLL1_P - 1U) << RCC_PLL1DIVR_P1_Pos) |
                     ((PLL1_Q - 1U) << RCC_PLL1DIVR_Q1_Pos) |
