@@ -247,6 +247,15 @@ Mapped, not built. Each depends on the one before it working first.
   run on generic hosted runners regardless — it needs the board and probe
   physically attached. A self-hosted runner is a separate infrastructure
   decision.
+- **STM32H723's trace clock.** `system_stm32h723xx.c` configures PLL1 the same
+  way `system_stm32h743xx.c` did and leaves `DIVR1EN` clear, so the same ITM
+  stall is expected there — see [swo-trace.md](swo-trace.md). Unconfirmed: the
+  only board on a probe today is DEVEBOX, an H743. The F7 boards are unaffected,
+  having neither `pll1_r` nor the trace funnel.
+- **Cortex-Debug over SWO.** Not exercised since the trace clock was enabled.
+  It configures SWO through its own `swoConfig` rather than the sequence above,
+  but depends on the same firmware-supplied clock, so it should now work; the
+  `.vscode/launch.json` configuration is already in place.
 - **Whether [`debug/swo/cortex-m7.init`](../src/debug/swo/cortex-m7.init)'s
   `$TPI_BASE` writes are needed at all, on either chip.** Not part of this
   document's own build chain — it's the *interactive* Cortex-Debug path,
