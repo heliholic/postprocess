@@ -24,6 +24,26 @@ target_compile_definitions(rfx_common INTERFACE
     RFX_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     RFX_VERSION_PATCH=${PROJECT_VERSION_PATCH}
     $<$<NOT:$<BOOL:${RFX_ASSERTS}>>:RFX_NO_ASSERT>
+    $<$<BOOL:${RFX_DEBUG}>:RFX_DEBUG>
+)
+
+# Feature flags. CMake is the only place an ENABLE_* is ever set: no source
+# file defines one, not even as a fallback, so there is exactly one answer to
+# "is this on?" and grep finds it here.
+#
+# Each is emitted unconditionally and always expands to a literal 0 or 1 —
+# what $<BOOL:...> yields. Readers test them with `#if ENABLE_x`, never
+# `#ifdef`, and not every reader includes a header that could supply a
+# fallback: the system_stm32*.c startup files test ENABLE_ITM_DEBUG directly.
+# A define left out of some configuration is therefore not a smaller image,
+# it is a -Wundef warning at every use and a silent 0.
+#
+# On rfx_common rather than in RFXBoard.cmake, which only a board build
+# includes: a host translation unit that includes a header guarded by one of
+# these needs the same well-formed 0.
+target_compile_definitions(rfx_common INTERFACE
+    ENABLE_ITM_DEBUG=$<BOOL:${RFX_DEBUG}>
+    ENABLE_NONBLOCKING_ITM=$<BOOL:${RFX_ITM_NONBLOCKING}>
 )
 
 # On a board build RFX_TARGET_NAME and RFX_MCU_NAME come from board
