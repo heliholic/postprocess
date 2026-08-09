@@ -39,6 +39,18 @@
       "description": "CppUTest, loaded straight into RAM and run under a debugger. Never flashed."
     }
   ],
+  "testPresets": [
+    {
+      "name": "devebox-test",
+      "configurePreset": "devebox-test",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ],
   "buildPresets": [
     {
       "name": "devebox-debug",
