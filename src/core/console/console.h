@@ -35,7 +35,7 @@ extern "C" {
 static inline void consoleWrite(const void *buf, size_t count)
 {
 #if ITM_DEBUG_ENABLED
-    __ITM_Send(CONSOLE_ITM_PORT, (const u8 *)buf, count);
+    ITM_SendBuf(CONSOLE_ITM_PORT, (const u8 *)buf, count);
 #else
     UNUSED(buf);
     UNUSED(count);

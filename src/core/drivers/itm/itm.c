@@ -24,23 +24,19 @@
 
 #if ITM_DEBUG_ENABLED
 
-void __ITM_Send(const size_t port, const u8 * data, size_t len)
+void ITM_SendBuf(const size_t port, const void * data, size_t len)
 {
     if ((ITM->TCR & BIT(0)) && (ITM->TER & BIT(port)))
     {
-        for (size_t i = 0; i < len; i++) {
-            uint retries = ITM_SEND_RETRIES;
-
-            while (ITM->PORT[port].u32 == 0U) {
-                if (--retries == 0U) return;
-            }
-
-            ITM->PORT[port].u8 = data[i];
+        const u8 * ptr = data;
+        while (len-- > 0U) {
+            while (ITM->PORT[port].u32 == 0U) __NOP();
+            ITM->PORT[port].u8 = *ptr++;
         }
     }
 }
 
-uint8_t __ITM_SendU8(const size_t port, const uint8_t data)
+uint8_t ITM_SendU8(const size_t port, const uint8_t data)
 {
 #if NONBLOCKING_ITM_ENABLED
     if (ITM->PORT[port].u32 != 0UL)
@@ -55,7 +51,7 @@ uint8_t __ITM_SendU8(const size_t port, const uint8_t data)
     return data;
 }
 
-uint16_t __ITM_SendU16(const size_t port, const uint16_t data)
+uint16_t ITM_SendU16(const size_t port, const uint16_t data)
 {
 #if NONBLOCKING_ITM_ENABLED
     if (ITM->PORT[port].u32 != 0UL)
@@ -70,7 +66,7 @@ uint16_t __ITM_SendU16(const size_t port, const uint16_t data)
     return data;
 }
 
-uint32_t __ITM_SendU32(const size_t port, const uint32_t data)
+uint32_t ITM_SendU32(const size_t port, const uint32_t data)
 {
 #if NONBLOCKING_ITM_ENABLED
     if (ITM->PORT[port].u32 != 0UL)

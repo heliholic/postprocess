@@ -37,33 +37,22 @@
 
 #if ITM_DEBUG_ENABLED
 
-#ifndef ITM_SEND_RETRIES
-#define ITM_SEND_RETRIES  1000U
-#endif
-
-#if FAST_ITM_SEND_ENABLED
-# define ITM_SendU8(port,data)           (ITM->PORT[(port)].u8  = (data))
-# define ITM_SendU16(port,data)          (ITM->PORT[(port)].u16 = (data))
-# define ITM_SendU32(port,data)          (ITM->PORT[(port)].u32 = (data))
-#else
-# define ITM_SendU8(port,data)           __ITM_SendU8((port),(data))
-# define ITM_SendU16(port,data)          __ITM_SendU16((port),(data))
-# define ITM_SendU32(port,data)          __ITM_SendU32((port),(data))
+#define ITM_WriteU8(port,data)           (ITM->PORT[(port)].u8  = (data))
+#define ITM_WriteU16(port,data)          (ITM->PORT[(port)].u16 = (data))
+#define ITM_WriteU32(port,data)          (ITM->PORT[(port)].u32 = (data))
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void __ITM_Send(const size_t port, const u8 * data, size_t len);
+void     ITM_SendBuf(const size_t port, const void * data, size_t len);
 
-uint8_t  __ITM_SendU8(const size_t port, const uint8_t data);
-uint16_t __ITM_SendU16(const size_t port, const uint16_t data);
-uint32_t __ITM_SendU32(const size_t port, const uint32_t data);
+uint8_t  ITM_SendU8(const size_t port, const uint8_t data);
+uint16_t ITM_SendU16(const size_t port, const uint16_t data);
+uint32_t ITM_SendU32(const size_t port, const uint32_t data);
 
 #ifdef __cplusplus
 }
 #endif
-
-#endif /* FAST_ITM_SEND_ENABLED */
 
 #endif /* ITM_DEBUG_ENABLED */
