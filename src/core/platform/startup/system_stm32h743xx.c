@@ -135,6 +135,19 @@ uint32_t sysClockHz(void)
 }
 
 /*
+ * SysTick, off sys_ck. Priority is set before the interrupt is enabled: the
+ * one given is the only one it is ever live at.
+ */
+void sysTickStart(uint32_t hz, uint32_t priority)
+{
+    NVIC_SetPriority(SysTick_IRQn, priority);
+
+    SysTick->LOAD = (sysClockHz() / hz) - 1U;
+    SysTick->VAL = 0U;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
+}
+
+/*
  * Enable the parts of the memory system that are not available after reset.
  */
 static void memoryInit(void)

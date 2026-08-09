@@ -27,21 +27,15 @@
 #include <ch.h>
 
 /*
- * Start SysTick at CH_CFG_ST_FREQUENCY off the processor clock. RT alone ships
- * no tick driver; ChibiOS would otherwise take one from its HAL.
+ * Start SysTick at CH_CFG_ST_FREQUENCY off the processor clock, at kernel
+ * priority so the handler may call chSysTimerHandlerI(): an ISR above
+ * CORTEX_MAX_KERNEL_PRIORITY is never masked by chSysLock() and may call no
+ * kernel function at all. RT alone ships no tick driver; ChibiOS would
+ * otherwise take one from its HAL.
  */
 static void tickStart(void)
 {
-    /*
-     * Kernel priority, so the handler may call chSysTimerHandlerI(). An ISR
-     * above CORTEX_MAX_KERNEL_PRIORITY is never masked by chSysLock() and may
-     * call no kernel function at all.
-     */
-    NVIC_SetPriority(SysTick_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
-
-    SysTick->LOAD = (sysClockHz() / CH_CFG_ST_FREQUENCY) - 1U;
-    SysTick->VAL = 0U;
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
+    sysTickStart(CH_CFG_ST_FREQUENCY, CORTEX_MAX_KERNEL_PRIORITY);
 }
 
 void rtosStart(void)
