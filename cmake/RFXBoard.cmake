@@ -200,4 +200,9 @@ add_compile_definitions(
     # sets it (checked nowhere, unlike RFX_HSE_HZ, since an empty value
     # fails at compile time as an obvious "U" with nothing before it).
     RFX_SWO_HZ=${RFX_SWO_HZ}U
+
+    # Arms ITM in SystemInit() on every board alike, so release images leave
+    # the trace hardware off. Not a per-board choice, hence not in
+    # RFX_TARGET_DEFINES.
+    $<$<BOOL:${RFX_DEBUG}>:ITM_DEBUG_ENABLED=1>
 )
