@@ -7,6 +7,7 @@
 set(RFX_TARGET "" CACHE STRING "Board to build, from src/targets/ (empty = host build)")
 
 option(RFX_BUILD_TESTS "Build host unit tests" OFF)
+option(RFX_BUILD_TARGET_TESTS "Build on-target unit tests" OFF)
 option(RFX_WERROR "Treat compiler warnings as errors" OFF)
 option(RFX_LTO "Enable link-time optimization for firmware builds" ON)
 option(RFX_ASSERTS "Enable runtime assertions" ON)
@@ -39,6 +40,12 @@ if(RFX_BUILD_TESTS AND RFX_TARGET)
     message(FATAL_ERROR
         "RFX_BUILD_TESTS is a host build — leave RFX_TARGET empty "
         "(currently '${RFX_TARGET}')")
+endif()
+
+if(RFX_BUILD_TARGET_TESTS AND NOT RFX_TARGET)
+    message(FATAL_ERROR
+        "RFX_BUILD_TARGET_TESTS needs a board — set RFX_TARGET "
+        "(currently empty)")
 endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
