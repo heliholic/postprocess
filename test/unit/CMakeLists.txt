@@ -14,6 +14,7 @@
 
 rfx_test_sources(
     COMMON
+        math_test.cpp
         type_test.cpp
         version_test.cpp
     TARGET
