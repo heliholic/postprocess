@@ -5,6 +5,6 @@ target_sources(rfx_helios INTERFACE
     # add .cpp files here
 )
 
-# main() goes to rfx::main, not rfx::helios: the test binary links rfx::helios
-# and supplies its own main() from GoogleTest.
+# main() goes to rfx::main, not rfx::helios: the test binaries link rfx::helios
+# and supply a main() of their own.
 target_sources(rfx_main INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
