@@ -23,6 +23,7 @@
 #include "core/common/rtos.h"
 #include "core/common/board.h"
 #include "core/common/system.h"
+#include "core/modules/itm/itm.h"
 
 /*
  * Temporary: the blink demo lives entirely here rather than behind a driver
@@ -45,6 +46,7 @@ static THD_FUNCTION(blinkThread, arg)
     FOREVER {
         GPIOA->ODR ^= (1U << 1);
         chThdSleepMilliseconds(500U);
+        ITM_SendBuf(0, "blink!\r\n", 8U);
     }
 }
 
