@@ -20,4 +20,6 @@ rfx_test_sources(
     TARGET
         # Subject is the image on silicon, so it has no meaning on the host.
         boot_test.cpp
+        # DWT CYCCNT timing of the float math kernels; needs the debug block.
+        math_speed_test.cpp
 )
