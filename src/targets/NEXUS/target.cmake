@@ -21,6 +21,9 @@ set(RFX_MCU STM32F722xE)
 # The clock speeds on this platform.
 set(RFX_MCU_HZ 216000000)
 set(RFX_HSE_HZ 8000000)
+
+# Clock speeds for SWO debugging.
+set(RFX_TRACECLK_HZ 216000000)
 set(RFX_SWO_HZ 2000000)
 
 # System View Description for the debugger

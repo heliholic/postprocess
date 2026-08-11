@@ -68,26 +68,52 @@ REGION_ALIAS("BDMAPOOL", SRAM_D3)
 INCLUDE sections_cm7.ld
 
 /*
- * A heap, in SRAM_D2 for now: it is otherwise unused here, so borrowing it
- * leaves the whole of BULK free for .data/.bss to grow, rather than
- * competing with them for the same pool. Shipped firmware never allocates
- * after init and its real linker script carries no heap at all; an image
- * linked here that wants one — the on-target test image does, for CppUTest's
- * own internal allocations — gets it from this pool.
- *
- * SRAM_D2 is non-cacheable (SystemInit() gives it that MPU region for DMA
- * coherency), unlike BULK. Irrelevant to a plain heap's correctness, only to
- * its speed.
- *
- * Region-assigned like every other pool in sections_cm7.ld, so the linker's
- * own overflow check covers it; no separate ASSERT needed.
+ * The pools this image adds to the layout sections_cm7.ld already placed.
+ * Both are region-assigned like every pool there, so the linker's own
+ * overflow check covers them; no separate ASSERT needed.
  */
 SECTIONS
 {
+    /*
+     * A heap, in SRAM_D2 for now: it is otherwise unused here, so borrowing
+     * it leaves the whole of BULK free for .data/.bss to grow, rather than
+     * competing with them for the same pool. Shipped firmware never
+     * allocates after init and its real linker script carries no heap at
+     * all; an image linked here that wants one — the on-target test image
+     * does, for CppUTest's own internal allocations — gets it from this
+     * pool.
+     *
+     * SRAM_D2 is non-cacheable (SystemInit() gives it that MPU region for
+     * DMA coherency), unlike BULK. Irrelevant to a plain heap's correctness,
+     * only to its speed.
+     */
     .heap (NOLOAD) : ALIGN(8)
     {
         __heap_start = .;
         . += 128K;
         __heap_end = .;
     } > SRAM_D2
+
+    /*
+     * A landing area for any data the debug host want to pass on.
+     *
+     * SRAM_D3, because a debug host can only write memory the part brings
+     * up on its own: D2 SRAM comes out of reset unclocked and stays that
+     * way until memoryInit() enables it, long after such a write would
+     * happen, while D3 has no clock gate at all. Nothing is using the
+     * region at that point either — what claims it is BDMA, which belongs
+     * to firmware that has not started yet — so a reader is expected to
+     * take what it needs early. SystemInit() maps it non-cacheable, so what
+     * the debug port wrote and what the core reads cannot disagree.
+     *
+     * Outside .bss and its pools by construction, and NOLOAD so loading the
+     * image does not clear it either: the write lands before Reset_Handler
+     * runs and has to survive it.
+     */
+    .test_data (NOLOAD) : ALIGN(4)
+    {
+        __test_data_start = .;
+        . += 4K;
+        __test_data_end = .;
+    } > SRAM_D3
 }

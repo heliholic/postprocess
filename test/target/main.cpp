@@ -21,43 +21,49 @@
 
 /*
  * No boardInit()/rtosStart() — this runs before chSysInit(), matching the
- * host tests. CppUTest's reporting reaches the host over semihosting
- * (syscalls.c), and so does the run's exit status — see semihostExit()
- * below, which is what gives ctest a pass/fail.
+ * host tests. CppUTest's reporting reaches the host over SWO/ITM (syscalls.c),
+ * and the run's own progress and verdict go out beside it as records on a
+ * channel of their own (events.h), the last of which is what ends the run.
  *
- * Separate from test/main.cpp, which the host runner uses: there is no argv
- * here to forward, and main() must never return.
+ * Separate from test/main.cpp, which the host runner uses: the argv is read
+ * out of memory rather than passed in, and main() must never return.
  */
 
 #include <cstdio>
 
-#include <CppUTest/CommandLineTestRunner.h>
+#include "core/common/core.h"
 
-#include "semihosting.h"
+#include "argparse.h"
+#include "events.h"
+
+/* argv[0] plus the flags CppUTest itself accepts. Static, but the tokens
+ * readTestArgs() fills it with are not: they point into .test_data, which is
+ * only firmware's BDMA pool going unclaimed, so they are read first thing and
+ * are the runner's to copy (argparse.h). */
+static constexpr int argvMax = 16;
+static const char *argv[argvMax];
 
 int main()
 {
     /* Proof of life ahead of anything CppUTest emits: the first check that
-     * stdout reaches the host at all */
+     * SWO/ITM reaches the host at all. */
     std::fputs("TARGET TEST STARTED\n", stdout);
     std::fflush(stdout);
 
-    /* -v: name every test as it runs. The console is a one-way stream with no
-     * way to ask afterwards which case a failure came from, so the running
-     * commentary is the only record of what happened before a hang. */
-    static const char *const argv[] = { "rfx_target_tests", "-v" };
+    /* The arguments the wrapper was invoked with, read straight out of memory
+     * (argparse.h). Nothing stamped the area for a hand-driven session, and
+     * then the suite runs unfiltered. */
+    const int argc = readTestArgs(argv, argvMax);
 
-    /* volatile so a debugger halting here can still read the result out of
-     * the frame by hand, without semihosting in the picture. */
-    volatile int result = CommandLineTestRunner::RunAllTests(2, argv);
+    /* Run the tests. */
+    const int result = runTests(argc, argv);
 
-    /* The completion signal: hands the suite's result to whatever is driving
-     * the debug port and does not return. tools/target-test.py turns it into
-     * the process exit code ctest reads. */
-    semihostExit(result);
+    /* The completion signal, and the last thing the host hears from this run.
+     * test/target/target_test.py turns it into the process exit code ctest
+     * reads, and stops OpenOCD on the strength of it. */
+    reportExit(result);
 
-    /* Only reached when nothing is servicing semihosting — the BKPT above
-     * faults instead of exiting. Park rather than run off the end of main(),
-     * so the state at the end of the run stays inspectable. */
-    FOREVER __NOP();
+    /* Stopping here leaves the state at the end of the run where
+     * a debugger can still reach it. */
+    FOREVER_LOOP();
 }

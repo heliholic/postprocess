@@ -252,9 +252,17 @@ host suite:
 cmake --preset devebox-test && cmake --build --preset devebox-test && ctest --preset devebox-test
 ```
 
-That image is loaded into RAM over the debug link and never flashed. It
-reports over semihosting, so `ctest` shows the run's output and its pass/fail
-like any host test. See [docs/on-target-tests.md](docs/on-target-tests.md).
+That image is loaded into RAM over the debug link and never flashed. Its
+report and its verdict both come back over SWO, so `ctest` shows the run's
+output and its pass/fail like any host test. The build leaves a wrapper beside
+the image that takes CppUTest's flags, so a single group can be run on the
+board without a rebuild:
+
+```sh
+build/devebox-test/test/target/rfx_target_tests -v -g Math
+```
+
+See [docs/on-target-tests.md](docs/on-target-tests.md).
 
 Prerequisites are `cmake`, `ninja`, and optionally `clang-format`/`clang-tidy`.
 Neither of the latter is guaranteed present; check before assuming. The

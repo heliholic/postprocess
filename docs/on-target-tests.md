@@ -1,16 +1,18 @@
 # On-target tests
 
-Running the unit test suite on real hardware instead of the host, with ARM
-semihosting carrying the report and the exit status, wrapped so it behaves
-like a normal host test binary from the command line: build, run, see live
-output, get a pass/fail exit code. Working notes; nothing here is settled
-until it is recorded as decided, same convention as
-[architecture.md](architecture.md).
+Running the unit test suite on real hardware instead of the host, with the
+arguments written into the image's memory before it starts, SWO/ITM carrying
+both the report and the run's own account of itself, wrapped so it behaves
+like a normal host test binary from the command line:
+build, run with the flags you would give the host binary, see live output, get
+a pass/fail exit code. Working notes; nothing here is settled until it is
+recorded as decided, same convention as [architecture.md](architecture.md).
 
 The code is in [test/target/](../test/target/), the on-target linker script in
 [core/platform/linker/STM32H743xI-ram.ld](../src/core/platform/linker/STM32H743xI-ram.ld),
 the CMake helper in
-[cmake/RFXTargetTests.cmake](../cmake/RFXTargetTests.cmake). Configure and
+[cmake/RFXTargetTests.cmake](../cmake/RFXTargetTests.cmake), and the ctest
+driver in [test/target/target_test.py](../test/target/target_test.py). Configure and
 build and run with:
 
 ```
@@ -21,6 +23,14 @@ ctest --preset devebox-test
 
 The board must be attached on its debug probe. `ctest` loads the image, runs
 it, prints the report and reports pass/fail like any host test.
+
+The build also leaves a runnable stand-in for the image beside it, taking
+CppUTest's own flags — which is what `ctest` runs, and what to reach for when
+narrowing to one group:
+
+```
+build/devebox-test/test/target/rfx_target_tests -v -g Math
+```
 
 ## Decided
 
@@ -90,16 +100,16 @@ it, prints the report and reports pass/fail like any host test.
 
   Compiling the whole tree into the image is affordable, which is what settles
   the default. Measured on DEVEBOX: **797 B of text per test**, against 439 KB
-  free in the shared 512K pool, so roughly 560 more tests fit. Run time is ~3.2 s of
-  fixed cost (connect, load) plus ~0.05 s per test quiet. The per-test `-v`
-  line costs ~0.3 s over semihosting, an order more than the test itself —
-  worth dropping once the suite is large.
+  free in the shared 512K pool, so roughly 560 more tests fit. Run time is
+  ~1.4 s of fixed cost (connect, load, SWO arm), everything on SWO.
 - **`test/target/` holds the image and no tests at all.** The entry point, the
-  heap and the semihosting channel; every test the image runs comes from
-  `test/unit/`, one tree for the whole suite. `boot_test.cpp` lives there like
-  the rest, under `TARGET`: its subject is the image on silicon — that it
-  reached `main()` and can report a result — so it is what fails when the
-  harness is broken rather than the code under test.
+  heap, the ITM stdout/stderr path, the `.test_data` area its argv is read from and the
+  event channel that carries the verdict; every test the image runs comes from
+  `test/unit/`, one tree for the whole suite.
+  `boot_test.cpp` lives there like the rest, under `TARGET`: its subject is
+  the image on silicon — that it reached `main()` and can report a result —
+  so it is what fails when the harness is broken rather than the code under
+  test.
 - **`CPPUTEST_EXTENSIONS` (the mocking library) is built for the host only.**
   `CppUTestExt`'s `MockSupport` is what replaces gmock. Nothing in the target
   image links it today, so a target build does not build it at all.
@@ -142,7 +152,7 @@ it, prints the report and reports pass/fail like any host test.
   heap's correctness, only its speed, and the framework's own allocations are
   too small and infrequent to care. `test/target/syscalls.c` is a bump
   allocator between the linker symbols `__heap_start`/`__heap_end`, and the
-  same file's `_write()` is the semihosting override below.
+  same file's `_write()` is the ITM override below.
 - **`_sbrk`/`_write` in `src/core/syscalls/syscalls.c` are
   `__attribute__((weak))`.** Zero behavior change for every existing build —
   nothing else defines them yet. `rfx_core` is `INTERFACE`, so that file
@@ -181,31 +191,121 @@ it, prints the report and reports pass/fail like any host test.
   it set). Keeps "host test" and "on-target test" conceptually and
   mechanically separate rather than overloading one option's existing
   meaning.
-- **The image reports for itself over ARM semihosting, on one channel.**
-  `_write()` (`test/target/syscalls.c`) issues `SYS_WRITE` to the host's own
-  stdout, so CppUTest's report arrives on OpenOCD's stdout, which is what
-  `ctest` captures. The run then ends with `SYS_EXIT_EXTENDED` carrying
-  CppUTest's failure count (`test/target/semihosting.c`). `SYS_EXIT_EXTENDED`
-  (0x20) and not plain `SYS_EXIT` (0x18): on AArch32 the latter takes its
-  reason directly in r1 with nowhere to put a status, so every run would look
-  successful. Report and verdict travelling the same channel, in order, is
-  what makes a single process the whole test run. Semihosting halts the core
-  on every write, which for a few KB of report is not worth optimising.
-- **OpenOCD's own exit status is the suite's result**, so nothing has to parse
-  a log to find the verdict: OpenOCD services `SYS_EXIT_EXTENDED` by exiting
-  with the status it was handed. Confirmed against the installed OpenOCD
-  0.12.0 (STMicroelectronics fork) — `semihostExit(7)` gives `openocd` exit
-  code 7.
-- **`cmake/target-test.cmake`, run with `cmake -P`, drives the run** — the
-  same script-mode pattern as `cmake/flash-dfu.cmake`, and no GDB. OpenOCD
-  alone can reset, load, arm semihosting, set the PC and resume. The script
-  exists
-  for the two things a bare `add_test()` cannot do: read the entry point out
-  of the ELF header (see below), and tell a failing suite apart from a run
-  that never happened — a suite with one failing test and an OpenOCD that
-  never reached the board both exit 1, so the verdict comes from CppUTest's
-  own closing line in the captured output and the exit status only decides
-  whether to look for it.
+- **Everything travels on SWO/ITM, and semihosting is not enabled at all.**
+  `_write()` (`test/target/syscalls.c`) pushes bytes to ITM stimulus port 0
+  (stdout) or 1 (stderr). `test/target/target_test.py` arms SWO capture, decodes
+  the raw ITM stream and writes those ports to the process's own stdout and
+  stderr, which is what `ctest` captures. Beside that text, on port 15, the run
+  emits structured records — run started, test started, failure, test ended,
+  the tally, and the verdict (`test/target/events.h`). The last of them is what
+  ends the run.
+
+  `RUN` is emitted before the runner has looked at its arguments, not from
+  CppUTest's `printTestsStarted()` hook, so that every run ending in `EXT` has
+  one in front of it — a run whose arguments the runner refuses ends without
+  ever starting a suite. That ordering is what lets the wrapper discard an
+  `EXT` with no `RUN` before it as stray bytes rather than read it as a
+  verdict. Emitting `RUN` from the hook instead cost a rejected argument its
+  45-second timeout before this was moved.
+
+  Semihosting did this job first, with a single `SYS_EXIT_EXTENDED` that
+  OpenOCD serviced by exiting with the status. It worked, and it cost more than
+  it looked. The exit reached OpenOCD over SWD while the report was still in
+  flight over SWO, so the two were racing and the wrapper had to reconstruct
+  "did the suite actually report?" by scanning stdout for CppUTest's own
+  closing line. The status was squeezed through a process exit code, so a
+  failure count wrapped mod 256. And a run that faulted before the call was
+  anonymous: no status, no indication of where it stopped.
+
+  A record on the same stream as the report has none of that. It arrives
+  *behind* every byte of text that preceded it, so seeing the verdict means the
+  report is complete — no scanning, no heuristics. It carries a full-width
+  status. It costs the core no time, where every semihosting call halts it. And
+  because the harness is told which test started, a run that never finishes can
+  name the test it stopped in.
+- **The event channel is port 15, and the records are text.** Port 15 rather
+  than the next one free: ports 0 and 1 are the report, and low ports are where
+  firmware's own tracing goes (`board.c` writes to port 0), so the harness's
+  control plane sits clear of anything a board adds later. `ITM_TPR` gates
+  ports 8–31 against *unprivileged* writes only, and this image runs privileged
+  throughout, so a high port needs nothing extra. The records are newline-framed
+  ASCII rather than a packed binary: they are self-framing, they read as
+  themselves in a raw capture, and a decoder that meets a tag it does not know
+  ignores it, so the format can grow.
+- **The argv arrives as memory, not as a semihosting call.** OpenOCD stamps it
+  into `.test_data` with a second `load_image` before the core is started, and
+  the image reads it once in `main()`: a magic word, then each argument
+  NUL-terminated, then an empty one ending the list. Every flag CppUTest
+  defines — `-v`, `-g`, `-n`, `-r` — then works on the board exactly as it does
+  on the host, with no rebuild to change what runs.
+
+  `SYS_GET_CMDLINE` would do the same job and was tried first, but it halts the
+  core to service the call and carries the arguments as one string through
+  Tcl's quoting, so an argument could contain no whitespace, brace or
+  backslash. A block of memory has none of that: the delimiter is a NUL, so
+  `-g "Two Words"` survives, and the core never stops. It is moot now — with
+  the verdict on SWO there is no semihosting enabled for it to use — but it is
+  the reason the arguments were never routed through one.
+- **`.test_data` is in SRAM_D3, and a magic word is what makes it
+  trustworthy.** D3 because a debug host can only write memory the part brings
+  up by itself: D2 SRAM comes out of reset unclocked and stays that way until
+  `memoryInit()` enables it, long after the write happens, while D3 has no
+  clock gate — and this image runs no BDMA, so the region is otherwise idle.
+  It is `(NOLOAD)` and outside `.bss`, so neither loading the image nor the
+  reset path disturbs it, which is exactly why the magic is needed: cold RAM
+  holds whatever it powered up with, and without the guard an unstamped run
+  would read that as its argv. `main()` clears the word once it has parsed the
+  area, so the arguments cannot be picked up a second time by a run that set
+  none. Same guard, same reasoning as the persistent region in
+  `sections_cm7.ld`.
+
+  Its address and size come from `__test_data_start`/`__test_data_end` in the
+  ELF, read the same way the entry point is, so the capacity is stated once —
+  in the linker script — and `target_test.py` reports arguments that do not fit
+  against the real number rather than a constant copied into it.
+- **`ctest` runs a generated wrapper, not the driver directly, and knows
+  nothing about the board.** `test/target/CMakeLists.txt` generates
+  `rfx_target_tests` (no suffix) beside `rfx_target_tests.elf`: a `sh` script
+  fixing what belongs to this build — the probe, the board script, the image,
+  the trace clock — and forwarding its own arguments to `target_test.py` after
+  a `--`. What `ctest` invokes is then indistinguishable in shape from the host
+  binary, arguments in and exit status out, which is also why `-v` now sits on
+  the `add_test()` line rather than compiled into the image. A wrapper rather
+  than an environment variable because `ctest` cannot forward arguments to a
+  test command at all, and threading them through the environment would make
+  the on-target suite the one that is driven differently from every other.
+- **The wrapper owns OpenOCD's lifetime, because nothing else ends it.** The
+  board script starts the image and stops; OpenOCD then sits in its server loop
+  for the whole run, since nothing the image does halts the core. The wrapper
+  waits for whichever comes first — the closing record, OpenOCD dying, or its
+  own `--timeout` — and stops OpenOCD on every path out, including Ctrl-C.
+  OpenOCD's exit status therefore means nothing here beyond "it died before the
+  run finished", which is itself a diagnosis: it is how a missing board reads.
+
+  The wrapper's `--timeout` (45 s, `RFX_TARGET_TEST_TIMEOUT`) is what ends a
+  run that faults or hangs, naming the test it stopped in. The `TIMEOUT`
+  property on the ctest entry (60 s, `RFX_TARGET_TEST_BACKSTOP`) is a backstop
+  that should never fire and covers only a wrapper stuck itself; CMake refuses
+  a configuration where it is not the larger of the two, since ctest killing
+  the wrapper mid-diagnosis would leave the OpenOCD it was about to stop
+  holding the probe.
+- **`test/target/target_test.py` drives the run** — no GDB. It owns the OpenOCD
+  process, a FIFO for the SWO capture, and the ITM demux. OpenOCD gets two
+  `-f` scripts, both from the board directory: `openocd.cfg`, which brings the
+  probe and target up and is the same file an interactive session or an
+  `openocd-flash` uses, then `cpputest.cfg`, which loads the RAM image, arms
+  SWO and starts it. Only the second is a template — the wrapper formats it
+  per run and writes the result beside the FIFO — and only the second is
+  specific to the tests, so the board bring-up has a single copy every path
+  shares. They are wired through `RFX_OPENOCD_CONFIG` and `RFX_CPPUTEST_CONFIG`
+  to the wrapper's `--openocd-config` and `--cpputest-config`. A bare
+  `add_test()` cannot do those concurrently, nor read the ELF entry point, nor
+  stop OpenOCD when the run is over, nor tell a failing suite apart from a run
+  that never happened.
+  The three outcomes it has to separate — a suite that failed, a board that was
+  never reached, an image that hung — are exactly the three the records
+  distinguish: a verdict, no verdict and a dead OpenOCD, no verdict and a live
+  one.
 - **The PC comes from the ELF header's entry point, masked.** `reset halt`
   leaves the core at whatever is in flash; the RAM image is reached by
   pointing the PC at its entry. Taken from the header rather than named in the
@@ -218,17 +318,17 @@ it, prints the report and reports pass/fail like any host test.
   ask it, which here is a full load-and-run on the board — and the answer
   would be a list `ctest` could only re-run the same way, one board round trip
   each. `RUN_SERIAL`, since one probe is driven exclusively from reset to
-  exit, and a `TIMEOUT`, since an image that faults before reaching
-  `semihostExit()` never hands OpenOCD a status to exit with.
-- **The `ctest` entry is registered only when OpenOCD is found.** A machine
-  that can build for the board may not have one attached; without OpenOCD the
-  image still configures and builds, and there is simply no test to run.
+  exit.
+- **The `ctest` entry is registered only when OpenOCD and Python3 are found.**
+  A machine that can build for the board may not have a probe or the runner
+  interpreter; without either the image still configures and builds, and there
+  is simply no test to run.
 ### SWO
 
-The test image does not use SWO — semihosting carries its report, as above.
-What follows is the trace path an interactive debug session uses, kept here
-because it is the same board and the same probe, and because the findings cost
-a lot to establish.
+The test image reports over SWO; the capture and decode path is
+`test/target/target_test.py` and `src/targets/DEVEBOX/cpputest.cfg`. What
+follows is the H7-specific ground that path shares with an interactive debug
+session, kept here because the findings cost a lot to establish.
 
 - **ITM is programmed by `SystemInit()` when `ENABLE_ITM_DEBUG` is 1
   (defined on `rfx::common` in `src/CMakeLists.txt` for every build alike,
@@ -273,10 +373,14 @@ a lot to establish.
   stm32h7x.ap2 mww 0xE00E3FB0 0xC5ACCE55        # unlock SWO's CoreSight LAR
   stm32h7x.ap2 mww 0xE00E4FB0 0xC5ACCE55        # unlock SWTF's CoreSight LAR
   stm32h7x.ap2 mww 0xE00E4000 0x00000303        # enable the funnel's slave ports
+  mww 0xE0000E00 0x8003                         # TER: ports 0, 1 and 15
   stm32h7x.swo configure -protocol uart -formatter 0 \
       -traceclk 480000000 -pin-freq 2000000 -output <file>
   stm32h7x.swo enable
   ```
+  A port missing from TER is not an error anywhere: `ITM_SendBuf()` checks TER
+  and returns, so the image writes and nothing receives. Leaving bit 15 out
+  costs the run its verdict and nothing says so — it reads as a hang.
   `-traceclk 480000000`, matching `sysClockHz()`: the reset path brings the
   clock tree up in `systemPreInit()`, long before `main()`, so the image runs
   at 480 MHz from PLL1 whether or not it ever reaches `boardInit()`. Confirmed
@@ -292,49 +396,103 @@ a lot to establish.
   enables trace without draining it stalls the caller once the FIFO fills.
   The outer guard (`ITM->TCR` and `ITM->TER`) means an unattached board emits
   nothing and never spins.
+- **The channel still loses about one byte per run, and the wire speed only
+  decides how often.** Measured by capturing the raw ITM stream during a run
+  with one failing test — a burst of diagnostic text — and decoding it by hand:
+  a stimulus packet's header arrives with its payload byte missing, so the
+  decoder takes the next packet's header as that payload and the stream is a
+  byte out until the next sync. One byte lost costs two: its own, and the first
+  byte of whatever follows. It shows up as a mangled line in the report.
+
+  Ten runs at each speed, counting mangled lines: **8 MHz → 2.0 per run,
+  2 MHz → 1.0, 1 MHz → 1.0**. Halving the wire speed from 8 MHz halves the
+  loss; halving it again does nothing, so the floor is not the sampling and not
+  the bandwidth. `RFX_SWO_HZ` is 2 MHz because that is where the improvement
+  stops, not because it is enough to be safe.
+
+  This is why the closing record is sent three times (`reportExit()`): losing
+  it would turn a finished run into a timeout, which is the one loss that
+  changes a verdict rather than a line of text. Every other record is
+  expendable — losing one costs a line of the wrapper's failure summary. It
+  predates the event channel: the same measurement on the semihosting version,
+  same board, loses bytes the same way.
 
 ## Verification
 
 Both suites run end to end, on this machine with a DEVEBOX (STM32H743) on an
 ST-Link V3.
 
-`ctest --preset host-test` — six cases, registered and passing individually.
+`ctest --preset host-test` — 17 cases, registered and passing individually.
 
 `ctest --preset devebox-test` — the image loads into RAM, runs, and passes in
-about 3 s:
+about 1.4 s:
 
 ```
-1/1 Test #1: rfx_target_tests .................   Passed    3.23 sec
+1/1 Test #1: rfx_target_tests .................   Passed    1.33 sec
 ```
 
-Three paths were exercised deliberately:
+Four paths were exercised deliberately:
 
-- **Pass.** Exit status 0 all the way from `RunAllTests()` through
-  `SYS_EXIT_EXTENDED` to OpenOCD's exit code to `ctest`.
+- **Pass.** Exit status 0 all the way from `runTests()` through the `EXT`
+  record to the wrapper to `ctest`, and the console report on stdout unchanged
+  from what the host binary would print.
 - **Failure.** A deliberately failing `TEST()`, added under `test/unit/` as a
   throwaway probe and removed once this was confirmed (nothing named
   `spike_test.cpp` is part of the tree), gives `ctest` a failure and puts
   CppUTest's full diagnostic — file, line, expected and actual — in the
-  captured output:
+  captured output, with the records naming the case on stderr:
   ```
-  test/unit/spike_test.cpp:36: error: Failure in TEST(Spike, DeliberateFailure)
+  test/unit/spike_test.cpp:7: error: Failure in TEST(Spike, DeliberateFailure)
 	  LONGS_EQUAL(42, 7) failed
 	  expected <42 (0x2a)>
 	  but was  < 7 (0x7)>
-  Errors (1 failures, 2 tests, 2 ran, 2 checks, 0 ignored, 0 filtered out, 0 ms)
+  Errors (1 failures, 19 tests, 19 ran, 2032 checks, 0 ignored, 0 filtered out, 0 ms)
   ...
-  1 on-target test(s) failed
+  Spike.DeliberateFailure: test/unit/spike_test.cpp:7
+  1 on-target test failure(s)
   ```
+- **Hang.** The same probe with `while (spin) { }` in it, run with a short
+  `--timeout`, ends the run at the deadline and names where it stopped —
+  `no verdict within 8s while running Spike.HangsForever` — with `pgrep openocd`
+  empty afterwards and the probe free for the next run. This is the path the
+  semihosting version could not report on at all.
 - **No board.** OpenOCD failing to reach a target reports the run as not having
   happened, rather than as a test failure.
 
-A build host with no OpenOCD on `PATH` configures and builds the image and
-registers no `ctest` entry, with a status line saying so.
+A build host with no OpenOCD or Python3 on `PATH` configures and builds the
+image, generates no wrapper and registers no `ctest` entry, with a status line
+saying so.
+
+The argv path was exercised the same way, running the wrapper by hand:
+
+- **Filters reach the image.** `rfx_target_tests -v -g Version` runs those four
+  and reports `14 filtered out`; `-v -g Math -n ConstrainClampsToRange` narrows
+  to the one, proving four arguments survive the round trip and the split.
+  Same binary, no rebuild between them.
+- **An argument can carry whitespace.** `-g "Two Words"` reaches the image as
+  one filter — CppUTest matches nothing and says so, rather than objecting to
+  an unknown option, which is what a split argument would have produced.
+- **A bare invocation is the whole suite**, non-verbose — argv[0] alone, which
+  is also what a GDB session that stamps nothing gets.
+- **The magic word is spent.** Reading `__test_data_start` back after a run
+  (`mdw 0x38000000 6`) shows `00000000` where the magic was, with the arguments
+  behind it untouched: a later run that stamps nothing sees no magic and runs
+  unfiltered rather than inheriting them.
+- **A filter that matches nothing** ends the run with CppUTest's own
+  `Errors (ran nothing, …)` and its explanatory note, and exits 1. Worth naming
+  because it is the one failing verdict that carries no failure behind it: the
+  records say the suite started, ran nothing and returned nonzero, so the
+  wrapper says so outright — `No test ran: nothing matched the filter, out of
+  18 in the image` — rather than reporting a board that was never reached.
+- **An argument the runner does not know** (`--nonsense`) puts CppUTest's usage
+  on stdout and exits 1 in about 1.3 s. Worth naming separately from the filter
+  case: no suite starts, so there is no tally behind the failure either, and
+  the two are told apart by whether `FIN` arrived at all.
 
 Image size:
 
 ```
-SRAM:    75152 B / 512 KB  14.33%
+SRAM:   101452 B / 512 KB  19.35%
 DTCM:     4104 B / 128 KB   3.13%
 SRAM_D2:   128 KB / 288 KB  44.44%   (the heap)
 ```
@@ -342,8 +500,11 @@ SRAM_D2:   128 KB / 288 KB  44.44%   (the heap)
 One `SRAM` line, not separate `FLASH`/`SRAM` ones: `--print-memory-usage`
 reports against the region's real name, and `FLASH`/`BULK` are aliases onto
 the same 512K pool (see above) — confirmed by reproducing the same
-`REGION_ALIAS`/`AT>` pattern against upstream `ld` directly. 75152 B is
-71740 B of text plus 3412 B of `.data`/`.bss`.
+`REGION_ALIAS`/`AT>` pattern against upstream `ld` directly.
+
+The event channel costs **728 B**, measured against the same tree with the
+semihosting exit in its place (100724 B → 101452 B): the `TestOutput` subclass,
+the runner that installs it, and the formatting.
 
 Two link warnings remain, both benign and both about facilities CppUTest
 reaches for and this image does not provide: `_gettimeofday is not
@@ -364,11 +525,21 @@ In GDB:
 ```
 target extended-remote :3333
 monitor reset halt
-monitor arm semihosting enable
 load
 set $pc = &Reset_Handler
 continue
 ```
+
+A hand-driven run never appears to end: nothing halts the core, so the image
+parks in the loop at the end of `main()` and GDB simply keeps running. The
+verdict is on port 15, which GDB does not decode — read it by breaking on
+`reportExit` and looking at `status`, or run the wrapper, which is what the
+channel is for.
+
+Nothing stamps `.test_data` here, so a hand-driven run takes no arguments: the
+whole suite, without the per-test commentary. To filter one, run the wrapper
+instead — or write the area by hand, `{'ARGS'} <arg> NUL … NUL` at
+`__test_data_start`.
 
 ## Open
 
@@ -386,11 +557,11 @@ Mapped, not built.
   compounding whatever risk is still open elsewhere. A second on-target entry
   point that calls `rtosStart()` first and runs from a ChibiOS thread, for
   tests that need `chThdCreateStatic`/`chThdSleep`/mutexes exercised for
-  real, is materially harder (a semihosting write halts the core, so one from
-  a test thread stops every other thread with it; and the exit call needs a
-  safe context) and
-  deserves its own design pass once the bare model has real coverage on top
-  of it.
+  real, is harder, though less so than it was: nothing in the reporting path
+  halts the core any more, so a test thread writing to ITM no longer stops
+  every other thread with it. What is left of the objection is the closing
+  record, which needs a context where the suite is genuinely over. It deserves
+  its own design pass once the bare model has real coverage on top of it.
 - **CI.** No CI exists in this repo at all today, and on-target testing can't
   run on generic hosted runners regardless — it needs the board and probe
   physically attached. A self-hosted runner is a separate infrastructure

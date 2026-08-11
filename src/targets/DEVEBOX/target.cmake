@@ -21,7 +21,16 @@ set(RFX_MCU STM32H743xI)
 # The clock speeds on this platform.
 set(RFX_MCU_HZ 480000000)
 set(RFX_HSE_HZ 25000000)
-set(RFX_SWO_HZ 8000000)
+
+# Clock speeds for SWO debugging.
+#
+# 2 MHz on the wire is where this board's trace path stops improving: the
+# on-target suite loses about one byte per run at 2 MHz and at 1 MHz alike, and
+# twice that at 8 MHz. The loss is in the path itself rather than in the
+# sampling, so the wire speed only decides how often it bites — and below
+# 2 MHz it buys nothing but a slower run. See docs/on-target-tests.md.
+set(RFX_TRACECLK_HZ 480000000)
+set(RFX_SWO_HZ 2000000)
 
 # System View Description for the debugger
 set(RFX_SVD_FILE "stm32h743.svd")

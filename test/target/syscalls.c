@@ -25,9 +25,10 @@
  */
 
 #include <stddef.h>
+#include <unistd.h>
 #include <sys/types.h>
 
-#include "semihosting.h"
+#include "core/modules/itm/itm.h"
 
 /* Defined in STM32H743xI-ram.ld */
 extern char __heap_start;
@@ -48,27 +49,19 @@ void *_sbrk(ptrdiff_t increment)
 }
 
 /*
- * Routes stdout/stderr to the debug host over semihosting, so CppUTest's own
- * reporting — printf-based, not routed through this project's own logging —
- * arrives on the process output ctest captures.
+ * Routes stdout to ITM stimulus port 0 and stderr to port 1.
+ * test/target/target_test.py decodes the SWO capture and writes those ports to
+ * the process's stdout and stderr. This is the report a human reads; the run's
+ * progress and its verdict travel beside it as records on port 15
+ * (test/target/events.h).
  *
- * Semihosting rather than the SWO trace port: the report and the run's exit
- * status then travel one channel, in order, to the same place, and a ctest
- * invocation needs nothing armed beforehand. SWO would want the trace clock
- * up, the funnel unlocked and capture running before the core resumes, and
- * delivers to a file alongside the process rather than to its output. The
- * cost is that every write halts the core while the host services it, which
- * for a few KB of test report is not worth optimising.
+ * Claiming a short or dropped write as complete avoids spinning when TER is
+ * clear or capture is not armed — nothing is reading the bytes either way.
  */
 ssize_t _write(int fd, const void *buf, size_t count)
 {
-    (void)fd;
+    const size_t port = (fd == STDOUT_FILENO) ? 0U : 1U;
 
-    /* A short count makes newlib retry the remainder. When no host is
-     * listening semihostWrite() reports 0 delivered every time, which would
-     * spin, so an unserviced write is claimed as complete instead: nothing is
-     * reading it either way. */
-    const size_t written = semihostWrite(buf, count);
-
-    return (ssize_t)(written == 0U ? count : written);
+    ITM_SendBuf(port, buf, count);
+    return (ssize_t)count;
 }
