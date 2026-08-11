@@ -1,6 +1,6 @@
 # Writes a firmware image to the board over USB DFU. Run in script mode:
 #   cmake -DRFX_DFU_UTIL=<dfu-util> -DRFX_IMAGE=<bin> -DRFX_FLASH_ORIGIN=<addr>
-#         -P cmake/flash.cmake
+#         -P cmake/flash-dfu.cmake
 #
 # The board must be in DFU mode, where it enumerates as ST's ROM bootloader.
 # Alternate setting 0 is internal flash. The image is a raw .bin and is written
@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.24)
 
 foreach(var RFX_IMAGE RFX_FLASH_ORIGIN)
     if(NOT DEFINED ${var})
-        message(FATAL_ERROR "flash.cmake: ${var} must be set")
+        message(FATAL_ERROR "flash-dfu.cmake: ${var} must be set")
     endif()
 endforeach()
 
@@ -25,7 +25,7 @@ if(NOT RFX_DFU_UTIL)
 endif()
 
 if(NOT EXISTS "${RFX_IMAGE}")
-    message(FATAL_ERROR "flash.cmake: no image at ${RFX_IMAGE}")
+    message(FATAL_ERROR "flash-dfu.cmake: no image at ${RFX_IMAGE}")
 endif()
 
 get_filename_component(image "${RFX_IMAGE}" NAME)
