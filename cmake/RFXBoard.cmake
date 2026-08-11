@@ -70,10 +70,16 @@ endif()
 # stock file or replace it outright.
 set(RFX_OPENOCD_CONFIG "${RFX_TARGET_DIR}/openocd.cfg" CACHE FILEPATH "OpenOCD config for this board" FORCE)
 
+# What the on-target tests add on top of openocd.cfg: loading the RAM image
+# and arming SWO. A second script rather than a self-contained one, so the
+# board bring-up above stays the single copy every path shares.
+set(RFX_CPPUTEST_CONFIG "${RFX_TARGET_DIR}/cpputest.cfg" CACHE FILEPATH
+    "OpenOCD load/SWO script template for on-target tests" FORCE)
+
 set(RFX_SVD_PATH "${RFX_DEBUG_DIR}/svd/${RFX_SVD_FILE}" CACHE FILEPATH "SVD file for this part" FORCE)
 set(RFX_MCU_HZ "${RFX_MCU_HZ}" CACHE STRING "Core clock (SYSCLK), in Hz" FORCE)
 set(RFX_SWO_HZ "${RFX_SWO_HZ}" CACHE STRING "SWO wire baud, in Hz" FORCE)
-set(RFX_TRACECLK_HZ "${RFX_TRACECLK_HZ}" CACHE STRING "SWO trace clock, in Hz" FORCE)
+set(RFX_TRACECLK_HZ "${RFX_TRACECLK_HZ}" CACHE STRING "SWO trace clock (-traceclk), in Hz" FORCE)
 
 # Two of an MCU's hand-written files share its name. Check both up front so a
 # half-added MCU fails here rather than at link time. ST's register map and

@@ -27,6 +27,28 @@
       "cacheVariables": {
         "RFX_TARGET": "DEVEBOX"
       }
+    },
+    {
+      "name": "devebox-test",
+      "displayName": "DEVEBOX (on-target tests)",
+      "inherits": "arm-debug",
+      "cacheVariables": {
+        "RFX_TARGET": "DEVEBOX",
+        "RFX_BUILD_TARGET_TESTS": "ON"
+      },
+      "description": "CppUTest, loaded straight into RAM and run under a debugger. Never flashed."
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "devebox-test",
+      "configurePreset": "devebox-test",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
     }
   ],
   "buildPresets": [
@@ -41,6 +63,10 @@
     {
       "name": "devebox-release",
       "configurePreset": "devebox-release"
+    },
+    {
+      "name": "devebox-test",
+      "configurePreset": "devebox-test"
     }
   ]
 }

@@ -24,9 +24,10 @@ cmake/        Toolchain, build helpers, layering check
 ext/          Third-party code
   cmsis/      Vendored CMSIS — ARM core support, ST register maps
   chibios/    Vendored ChibiOS/RT — the kernel and its ARMv7-M port, no HAL
-test/         Host unit tests (CppUTest)
+test/         Unit tests (CppUTest)
   unit/       Tests, one file per feature — no correspondence to src/ layout
   mocks/      Test doubles and fixtures
+  target/     The on-target image, run on a board from ctest
 tools/        Scripts; also where the pinned toolchain is provisioned
 docs/         Design notes
 ```
@@ -44,8 +45,8 @@ Three rules on where files go and what they are named:
   of the two.
 
 `main()` lives in `src/helios/main.cpp` but belongs to the `rfx::main` target
-rather than `rfx::helios`: the host test binary links `rfx::helios` and brings
-its own `main()` from `test/main.cpp`.
+rather than `rfx::helios`: the test binaries link `rfx::helios` and bring their
+own `main()` (`test/main.cpp` on the host, `test/target/main.cpp` on target).
 
 ## Layering
 
@@ -251,8 +252,30 @@ on silicon — and `test/CMakeLists.txt` selects `COMMON` plus the categories
 the binary being built can run. The host binary links `rfx::helios` and not
 `rfx::main`; its `main()` is `test/main.cpp`.
 
+A second image runs on a board attached to a debug probe. Its harness lives
+under `test/target/`; the cases themselves come from `test/unit/` like the
+host suite:
+
+```sh
+cmake --preset devebox-test && cmake --build --preset devebox-test && ctest --preset devebox-test
+```
+
+That image is loaded into RAM over the debug link and never flashed. Its
+report and its verdict both come back over SWO, so `ctest` shows the run's
+output and its pass/fail like any host test. The build leaves a wrapper beside
+the image that takes CppUTest's flags, so a single group can be run on the
+board without a rebuild:
+
+```sh
+build/devebox-test/test/target/rfx_target_tests -v -g Type
+```
+
+See [docs/on-target-tests.md](docs/on-target-tests.md).
+
 Prerequisites are `cmake`, `ninja`, and optionally `clang-format`/`clang-tidy`.
-Neither of the latter is guaranteed present; check before assuming.
+Neither of the latter is guaranteed present; check before assuming. The
+on-target tests additionally need `openocd` and a board; without OpenOCD the
+image still builds and no `ctest` entry is registered for it.
 
 ## Toolchain
 
@@ -397,7 +420,13 @@ needs the other boards as well: `stm32f722-release`, `stm32f745-release`,
 `stm32h723-release`, `devebox-release` and `nexus-release`. CI builds every
 board, its list derived from the presets.
 
-A board build produces no link warnings. Any warning is new.
+Every build produces no link warnings, the on-target test image included. Any
+warning is new.
+
+`ctest --preset devebox-test` covers what the host cannot: the reset path, the
+clock tree and the link layout on real silicon. It needs the board on its
+probe, so it is not part of the two commands above; run it for anything
+touching `core/platform/`, the linker scripts or the startup code.
 
 The vector table is complete: 166 entries on the H743, 179 on the H723, 120 on
 the F722, 114 on the F745. A change under `core/platform/startup/` requires

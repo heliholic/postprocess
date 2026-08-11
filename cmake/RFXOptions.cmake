@@ -7,6 +7,7 @@
 set(RFX_TARGET "" CACHE STRING "Board to build, from src/targets/ (empty = host build)")
 
 option(RFX_BUILD_TESTS "Build host unit tests" OFF)
+option(RFX_BUILD_TARGET_TESTS "Build on-target unit tests" OFF)
 option(RFX_WERROR "Treat compiler warnings as errors" OFF)
 option(RFX_LTO "Enable link-time optimization for firmware builds" ON)
 option(RFX_ASSERTS "Enable runtime assertions" ON)
@@ -18,8 +19,7 @@ option(RFX_LAYER_CHECK "Fail the build on a layer dependency violation" ON)
 # compiler as ENABLE_NONBLOCKING_ITM, defined on rfx::common in
 # src/CMakeLists.txt — the only place any ENABLE_* is ever set. See the comment
 # there.
-option(RFX_ITM_NONBLOCKING
-    "Drop ITM output when the trace port is busy, rather than waiting for it" OFF)
+option(RFX_ITM_NONBLOCKING "Drop ITM output when the trace port is busy, rather than waiting for it" OFF)
 
 # RFX_MCU is derived, never chosen: the board declares the part it carries.
 # Reject any attempt to set it from outside, so a stale cache entry cannot pair
@@ -40,6 +40,12 @@ if(RFX_BUILD_TESTS AND RFX_TARGET)
     message(FATAL_ERROR
         "RFX_BUILD_TESTS is a host build — leave RFX_TARGET empty "
         "(currently '${RFX_TARGET}')")
+endif()
+
+if(RFX_BUILD_TARGET_TESTS AND NOT RFX_TARGET)
+    message(FATAL_ERROR
+        "RFX_BUILD_TARGET_TESTS needs a board — set RFX_TARGET "
+        "(currently empty)")
 endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
