@@ -24,6 +24,7 @@ target_compile_definitions(rfx_common INTERFACE
     RFX_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     RFX_VERSION_PATCH=${PROJECT_VERSION_PATCH}
     $<$<NOT:$<BOOL:${RFX_ASSERTS}>>:RFX_NO_ASSERT>
+    $<$<BOOL:${RFX_DEBUG}>:RFX_DEBUG>
 )
 
 # On a board build RFX_TARGET_NAME and RFX_MCU_NAME come from board
