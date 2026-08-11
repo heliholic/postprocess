@@ -24,6 +24,9 @@ cmake/        Toolchain, build helpers, layering check
 ext/          Third-party code
   cmsis/      Vendored CMSIS — ARM core support, ST register maps
   chibios/    Vendored ChibiOS/RT — the kernel and its ARMv7-M port, no HAL
+test/         Host unit tests (CppUTest)
+  unit/       Tests, one file per feature — no correspondence to src/ layout
+  mocks/      Test doubles and fixtures
 tools/        Scripts; also where the pinned toolchain is provisioned
 docs/         Design notes
 ```
@@ -41,8 +44,8 @@ Three rules on where files go and what they are named:
   of the two.
 
 `main()` lives in `src/helios/main.cpp` but belongs to the `rfx::main` target
-rather than `rfx::helios`, so a test binary can link `rfx::helios` and supply
-its own `main()` without colliding.
+rather than `rfx::helios`: the host test binary links `rfx::helios` and brings
+its own `main()` from `test/main.cpp`.
 
 ## Layering
 
@@ -234,13 +237,19 @@ no first-party target.
 ## Building
 
 ```sh
-cmake --preset host && cmake --build --preset host
+cmake --preset host-test && cmake --build --preset host-test && ctest --preset host-test
 cmake --preset stm32h743-release && cmake --build --preset stm32h743-release
 ```
 
 Host builds set no `RFX_TARGET` and link no image. Artifacts land in
-`build/<preset>/src/targets/`. The `host-test` preset is reserved for a host
-unit-test suite that is not in the tree yet.
+`build/<preset>/src/targets/`.
+
+`host-test` builds the CppUTest suite under `test/`. Cases live in
+`test/unit/`, one file per feature. A test is `COMMON` unless it cannot be —
+`HOST` for what needs a hosted environment, `TARGET` for what only makes sense
+on silicon — and `test/CMakeLists.txt` selects `COMMON` plus the categories
+the binary being built can run. The host binary links `rfx::helios` and not
+`rfx::main`; its `main()` is `test/main.cpp`.
 
 Prerequisites are `cmake`, `ninja`, and optionally `clang-format`/`clang-tidy`.
 Neither of the latter is guaranteed present; check before assuming.
@@ -379,7 +388,7 @@ assembly, CMake, shell, linker scripts, and the Markdown under `docs/`.
 Run both build paths every time; they exercise different code:
 
 ```sh
-cmake --preset host && cmake --build --preset host
+cmake --preset host-test && cmake --build --preset host-test && ctest --preset host-test
 cmake --preset stm32h743-release && cmake --build --preset stm32h743-release
 ```
 
