@@ -13,6 +13,14 @@ option(RFX_ASSERTS "Enable runtime assertions" ON)
 option(RFX_DEBUG "Enable RFX debug features" OFF)
 option(RFX_LAYER_CHECK "Fail the build on a layer dependency violation" ON)
 
+# ITM trace behaviour. Whether the trace hardware is armed at all follows
+# RFX_DEBUG; this tunes how the driver talks to it once it is. It reaches the
+# compiler as ENABLE_NONBLOCKING_ITM, defined on rfx::common in
+# src/CMakeLists.txt — the only place any ENABLE_* is ever set. See the comment
+# there.
+option(RFX_ITM_NONBLOCKING
+    "Drop ITM output when the trace port is busy, rather than waiting for it" OFF)
+
 # RFX_MCU is derived, never chosen: the board declares the part it carries.
 # Reject any attempt to set it from outside, so a stale cache entry cannot pair
 # a board with the wrong architecture or link layout.

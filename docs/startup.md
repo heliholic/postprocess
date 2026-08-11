@@ -44,8 +44,8 @@ that sequence needs, before and after. It is the same sequence on every part:
    the process stack and the main stack is left to exceptions, which
    ChibiOS/RT's context switch requires
 5. fill both stacks with `0x55555555`, for high-water marks
-6. `SystemInit()` — the FPU, `VTOR`, `PERSISTENT`, the MPU regions and the
-   caches
+6. `SystemInit()` — the FPU, `VTOR`, ITM when `ENABLE_ITM_DEBUG` is 1,
+   `PERSISTENT`, the MPU regions and the caches
 7. `__libc_init_array()` — static constructors
 8. `main()`, which calls `boardInit()` and then `rtosStart()`
 9. spin; `main()` does not return
@@ -88,9 +88,10 @@ about ordering.
 |---|---|---|
 | 1 | FPU: CP10/CP11 full access | the constructors are the first code to use it |
 | 2 | `VTOR = g_pfnVectors` | the table the linker placed, not the boot alias |
-| 3 | `PERSISTENT` | anywhere after the copies; nothing else touches the region |
-| 4 | MPU regions | must precede the caches |
-| 5 | I-cache, D-cache | the region attributes must be in place first |
+| 3 | ITM stimulus port 0 (`ENABLE_ITM_DEBUG` only) | SWO console; TPIU stays with the debugger |
+| 4 | `PERSISTENT` | anywhere after the copies; nothing else touches the region |
+| 5 | MPU regions | must precede the caches |
+| 6 | I-cache, D-cache | the region attributes must be in place first |
 
 **`PERSISTENT` is the one section the reset path does not bring up itself**,
 because bringing it up is a decision rather than a copy: the region survives a
