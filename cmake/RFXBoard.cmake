@@ -72,7 +72,8 @@ set(RFX_OPENOCD_CONFIG "${RFX_TARGET_DIR}/openocd.cfg" CACHE FILEPATH "OpenOCD c
 
 set(RFX_SVD_PATH "${RFX_DEBUG_DIR}/svd/${RFX_SVD_FILE}" CACHE FILEPATH "SVD file for this part" FORCE)
 set(RFX_MCU_HZ "${RFX_MCU_HZ}" CACHE STRING "Core clock (SYSCLK), in Hz" FORCE)
-set(RFX_SWO_HZ "${RFX_SWO_HZ}" CACHE STRING "SWO trace clock, in Hz" FORCE)
+set(RFX_SWO_HZ "${RFX_SWO_HZ}" CACHE STRING "SWO wire baud, in Hz" FORCE)
+set(RFX_TRACECLK_HZ "${RFX_TRACECLK_HZ}" CACHE STRING "SWO trace clock, in Hz" FORCE)
 
 # Two of an MCU's hand-written files share its name. Check both up front so a
 # half-added MCU fails here rather than at link time. ST's register map and
